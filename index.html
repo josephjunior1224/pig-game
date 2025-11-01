@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Advanced Pig Game</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#7c3aed; --muted:#94a3b8; --glass: rgba(255,255,255,0.04);
+      --success:#10b981; --danger:#ef4444; --surface:#0b1220; --text:#e6eef8;
+      --radius:14px; --gap:14px; --max-width:1100px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;}
+    body{
+      margin:0; font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial;
+      background: radial-gradient(600px 300px at 10% 10%, rgba(124,58,237,0.12), transparent),
+                  linear-gradient(180deg,#071024 0%, #041024 100%);
+      color:var(--text); display:flex; align-items:center; justify-content:center; padding:24px;
+    }
+
+    .wrap{width:100%; max-width:var(--max-width);}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+    h1{margin:0;font-size:20px}
+    .grid{display:grid;grid-template-columns: 320px 1fr; gap:var(--gap)}
+
+    /* left column: controls & players */
+    .panel{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border-radius:var(--radius); padding:16px;box-shadow:0 6px 24px rgba(2,6,23,0.6)}
+    .players{display:flex;flex-direction:column;gap:12px}
+    .player{display:flex;gap:12px; align-items:center; padding:10px; border-radius:10px; background:var(--glass)}
+    .player.active{outline:3px solid rgba(124,58,237,0.18)}
+    .avatar{width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#06b6d4);display:flex;align-items:center;justify-content:center;font-weight:700}
+    .player h3{margin:0;font-size:14px}
+    .player .meta{font-size:12px;color:var(--muted)}
+
+    /* game board */
+    .board{display:flex;flex-direction:column;gap:18px}
+    .scores{display:flex;gap:10px;flex-wrap:wrap}
+    .scorecard{flex:1;min-width:160px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:14px;border-radius:12px}
+    .scorecard h4{margin:0 0 8px 0}
+    .big{font-size:28px;font-weight:700}
+
+    /* dice & controls */
+    .dice-area{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+    .dice{width:120px;height:120px;border-radius:12px;background:linear-gradient(180deg,#fff 0%, #e6eef8 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 10px 30px rgba(2,6,23,0.6);position:relative}
+    .dice .pips{width:80%;height:80%;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:8px}
+    .pip{width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+    .dot{width:14px;height:14px;border-radius:50%;background:#0b1220}
+
+    .controls{display:flex;flex-direction:column;gap:10px}
+    .btn{padding:12px 16px;border-radius:12px;border:none;background:var(--accent);color:white;font-weight:600;cursor:pointer}
+    .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06)}
+    .info{background:var(--glass);padding:12px;border-radius:10px;font-size:14px}
+
+    footer{margin-top:12px;font-size:13px;color:var(--muted)}
+
+    /* responsive */
+    @media (max-width:900px){.grid{grid-template-columns:1fr;}}
+
+    /* animations */
+    .rolling{animation:roll 400ms linear infinite}
+    @keyframes roll{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}
+
+    /* settings modal */
+    .modal{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(2,6,23,0.6);display:flex;align-items:center;justify-content:center;z-index:40}
+    .modal .box{width:min(720px,96%);background:linear-gradient(180deg,#071024,#031022);padding:18px;border-radius:14px}
+    label{display:block;margin-bottom:6px}
+    input[type=range]{width:100%}
+
+    /* small helpers */
+    .row{display:flex;gap:10px;align-items:center}
+    .muted{color:var(--muted)}
+    .kbd{background:#081226;padding:4px 8px;border-radius:8px;font-size:12px}
+
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Advanced Pig — HTML/CSS/JS</h1>
+      <div class="muted">Multiplayer • AI • Keyboard & Touch • High-scores</div>
+    </header>
+
+    <div class="grid">
+      <aside class="panel" id="leftPanel">
+        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div style="font-weight:700">Players</div>
+          <div class="row"><button class="btn secondary" id="addPlayer">Add</button><button class="btn" id="settingsBtn">Settings</button></div>
+        </div>
+
+        <div class="players" id="playersList" aria-live="polite"></div>
+
+        <div style="height:12px"></div>
+        <div class="info">
+          <div><strong>Rules (classic):</strong> Roll the die — if you roll 1 you lose the round points and turn ends. Choose Hold to bank round points. First to reach target wins.</div>
+          <div style="margin-top:8px;font-size:13px" class="muted">Shortcuts: <span class="kbd">R</span> roll • <span class="kbd">H</span> hold • <span class="kbd">U</span> undo</div>
+        </div>
+
+        <footer>
+          <div class="muted">Tips: Try the AI difficulty 'Cautious' for more realistic play.</div>
+        </footer>
+      </aside>
+
+      <main class="board">
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div><strong>Game</strong> <span class="muted" id="status">Ready</span></div>
+            <div class="row"><div class="muted">Target</div><div id="targetDisplay" style="font-weight:700;margin-left:8px">100</div></div>
+          </div>
+
+          <div class="scores" id="scoreRows" style="margin-top:14px"></div>
+
+          <div style="margin-top:18px" class="dice-area">
+            <div class="dice" id="dice" aria-hidden="true"><div class="pips" id="pips"></div></div>
+
+            <div class="controls">
+              <div class="row"><button class="btn" id="rollBtn">Roll</button><button class="btn secondary" id="holdBtn">Hold</button><button class="btn secondary" id="undoBtn">Undo</button></div>
+              <div class="info">Round: <span id="roundPts">0</span> • Current Player: <span id="currentName">—</span></div>
+              <div class="info" style="display:flex;gap:10px;flex-wrap:wrap">Mode: <select id="modeSel"><option>Local 2-4 players</option><option>Single player vs AI</option></select>
+              AI difficulty: <select id="aiSel"><option value="cautious">Cautious</option><option value="balanced">Balanced</option><option value="risky">Risky</option></select>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="panel" id="rightPanel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong>High Scores</strong><div class="muted" id="hsCount">0 saved</div></div>
+          <div id="highscores" class="muted">No games yet.</div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Settings Modal (hidden by default) -->
+  <div id="modal" class="modal" style="display:none">
+    <div class="box">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><h3 style="margin:0">Settings</h3><button class="btn secondary" id="closeModal">Close</button></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div>
+          <label>Target score: <span id="targetVal">100</span></label>
+          <input type="range" id="targetRange" min="20" max="500" step="10" value="100">
+        </div>
+        <div>
+          <label>Sound: <input type="checkbox" id="soundToggle" checked></label>
+          <label style="margin-top:8px">Auto-save highscore: <input type="checkbox" id="autoSave" checked></label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Advanced Pig Game — single-file implementation
+    // Features: multi-player, AI with three difficulties, undo, high-scores in localStorage, keyboard shortcuts, accessibility hints
+
+    // -- Utilities --
+    const q = s => document.querySelector(s);
+    const el = (tag, cls) => Object.assign(document.createElement(tag), cls||{});
+
+    // -- State --
+    const state = {
+      players: [], // {id,name,score,isAI}
+      current: 0,
+      roundPoints: 0,
+      lastRoll: null,
+      history: [], // for undo
+      target: 100,
+      mode: 'local',
+      aiDifficulty: 'cautious',
+      sound: true,
+      autoSave: true,
+      rolling: false,
+    };
+
+    // -- DOM refs --
+    const playersList = q('#playersList');
+    const scoreRows = q('#scoreRows');
+    const pips = q('#pips');
+    const dice = q('#dice');
+    const rollBtn = q('#rollBtn');
+    const holdBtn = q('#holdBtn');
+    const undoBtn = q('#undoBtn');
+    const roundPts = q('#roundPts');
+    const currentName = q('#currentName');
+    const status = q('#status');
+    const targetDisplay = q('#targetDisplay');
+    const highscoresEl = q('#highscores');
+    const hsCount = q('#hsCount');
+    const modal = q('#modal');
+
+    // -- Initialization --
+    function init(){
+      // Load settings
+      const saved = JSON.parse(localStorage.getItem('pig_settings')||'{}');
+      if(saved.target) state.target = saved.target;
+      if(saved.aiDifficulty) state.aiDifficulty = saved.aiDifficulty;
+      if(typeof saved.sound === 'boolean') state.sound = saved.sound;
+      if(typeof saved.autoSave === 'boolean') state.autoSave = saved.autoSave;
+
+      // Default players
+      addPlayer('Alice'); addPlayer('Bob');
+      renderPlayers(); renderScores(); updateUI(); loadHighscores();
+
+      // Controls
+      rollBtn.addEventListener('click', onRoll);
+      holdBtn.addEventListener('click', onHold);
+      undoBtn.addEventListener('click', onUndo);
+      q('#addPlayer').addEventListener('click', ()=>{ const nm = prompt('Player name') || ('Player ' + (state.players.length+1)); addPlayer(nm); renderPlayers(); renderScores(); });
+      q('#settingsBtn').addEventListener('click', ()=>modal.style.display='flex');
+      q('#closeModal').addEventListener('click', ()=>modal.style.display='none');
+      q('#targetRange').value = state.target; q('#targetVal').textContent = state.target;
+      q('#targetRange').addEventListener('input', (e)=>{ state.target = +e.target.value; q('#targetVal').textContent = state.target; targetDisplay.textContent = state.target; saveSettings(); });
+      q('#soundToggle').checked = state.sound; q('#soundToggle').addEventListener('change',(e)=>{ state.sound = e.target.checked; saveSettings(); });
+      q('#autoSave').checked = state.autoSave; q('#autoSave').addEventListener('change',(e)=>{ state.autoSave = e.target.checked; saveSettings(); });
+      q('#modeSel').addEventListener('change',(e)=>{ state.mode = e.target.value.includes('AI') ? 'ai' : 'local'; });
+      q('#aiSel').addEventListener('change',(e)=>{ state.aiDifficulty = e.target.value; });
+
+      // Keyboard shortcuts
+      window.addEventListener('keydown', (e)=>{
+        if(e.key === 'r' || e.key === 'R') onRoll();
+        if(e.key === 'h' || e.key === 'H') onHold();
+        if(e.key === 'u' || e.key === 'U') onUndo();
+      });
+
+      // Touch accessibility: large targets
+      [rollBtn, holdBtn, undoBtn].forEach(b=>b.addEventListener('touchstart', ()=>{}));
+
+      // Ready
+      status.textContent = 'Ready';
+    }
+
+    function addPlayer(name, isAI=false){
+      state.players.push({id:cryptoRandomId(), name: name||'Player', score:0, isAI});
+    }
+
+    function cryptoRandomId(){return Math.random().toString(36).slice(2,9)}
+
+    // Render players list (left) and scoreboard (main)
+    function renderPlayers(){
+      playersList.innerHTML='';
+      state.players.forEach((p, i)=>{
+        const div = el('div',{className:'player'+(i===state.current? ' active':''), innerHTML:
+          `<div class="avatar">${p.name.slice(0,2).toUpperCase()}</div><div style="flex:1"><h3>${escapeHtml(p.name)}</h3><div class="meta">Score: ${p.score} ${p.isAI? '• AI':''}</div></div>`
+        });
+        div.addEventListener('click', ()=>{ state.current = i; updateUI(); });
+        playersList.appendChild(div);
+      });
+    }
+
+    function renderScores(){
+      scoreRows.innerHTML='';
+      state.players.forEach((p,i)=>{
+        const card = el('div',{className:'scorecard', innerHTML:`<h4>${escapeHtml(p.name)}</h4><div class="big">${p.score}</div>`});
+        scoreRows.appendChild(card);
+      });
+    }
+
+    function updateUI(){
+      roundPts.textContent = state.roundPoints;
+      currentName.textContent = state.players[state.current]?.name || '—';
+      targetDisplay.textContent = state.target;
+      renderPlayers(); renderScores();
+      // Buttons
+      rollBtn.disabled = state.rolling || state.players.length === 0;
+      holdBtn.disabled = state.roundPoints === 0 || state.players.length === 0;
+      undoBtn.disabled = state.history.length === 0;
+
+      // If current is AI and mode is ai, let AI play
+      const cur = state.players[state.current];
+      if(cur && cur.isAI && state.mode === 'ai') setTimeout(aiTakeTurn, 600 + Math.random()*800);
+    }
+
+    // -- Dice drawing --
+    function drawDie(n){
+      pips.innerHTML='';
+      // 3x3 grid positions: show dots according to n
+      const positions = {
+        1:[4], 2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]
+      };
+      const arr = positions[n] || [];
+      for(let i=0;i<9;i++){ const cell = el('div',{className:'pip'}); if(arr.includes(i)){ const d = el('div',{className:'dot'}); cell.appendChild(d);} pips.appendChild(cell); }
+    }
+
+    // Play sounds (tiny) using WebAudio API
+    const audioCtx = (window.AudioContext||window.webkitAudioContext)&& new (window.AudioContext||window.webkitAudioContext)();
+    function tone(freq,dur=0.06){ if(!state.sound||!audioCtx) return; const o=audioCtx.createOscillator(); const g=audioCtx.createGain(); o.connect(g); g.connect(audioCtx.destination); o.type='sine'; o.frequency.value=freq; g.gain.value=0.02; o.start(); g.gain.exponentialRampToValueAtTime(0.0001,audioCtx.currentTime+dur); setTimeout(()=>o.stop(), dur*1000+20); }
+
+    // -- Game actions --
+    function onRoll(){ if(state.rolling || state.players.length===0) return; const cur = state.players[state.current]; if(!cur) return; // save state
+      pushHistory(); state.rolling=true; dice.classList.add('rolling'); status.textContent='Rolling...'; tone(400,0.12);
+      // rolling animation -> random final value
+      let cycles = 8 + Math.floor(Math.random()*8);
+      let last = 1;
+      const tick = ()=>{
+        const value = 1 + Math.floor(Math.random()*6); drawDie(value); tone(200+value*50,0.04); last = value; cycles--; if(cycles>0) requestAnimationFrame(tick); else finishRoll(last);
+      };
+      requestAnimationFrame(tick);
+    }
+
+    function finishRoll(value){ state.rolling=false; dice.classList.remove('rolling'); state.lastRoll = value; status.textContent = `Rolled ${value}`; if(value === 1){ // bust
+        state.roundPoints = 0; tone(120,0.14); nextPlayer();
+      } else {
+        state.roundPoints += value;
+      }
+      updateUI();
+    }
+
+    function onHold(){ if(state.players.length===0) return; pushHistory(); const cur = state.players[state.current]; cur.score += state.roundPoints; state.roundPoints = 0; tone(700,0.08); // check win
+      if(cur.score >= state.target){ status.textContent = `${cur.name} wins!`; saveHighscore(cur); if(state.autoSave) saveHighscore(cur); } else nextPlayer(); updateUI();
+    }
+
+    function nextPlayer(){ state.current = (state.current +1) % state.players.length; state.roundPoints = 0; state.lastRoll = null; updateUI(); }
+
+    // -- Undo --
+    function pushHistory(){ // shallow copy important pieces
+      state.history.push(JSON.stringify({players:state.players.map(p=>({id:p.id,name:p.name,score:p.score,isAI:p.isAI})), current:state.current, roundPoints:state.roundPoints, lastRoll:state.lastRoll})); if(state.history.length>50) state.history.shift(); }
+    function onUndo(){ if(state.history.length===0) return; const s = JSON.parse(state.history.pop()); state.players = s.players.map(x=>Object.assign({},x)); state.current = s.current; state.roundPoints = s.roundPoints; state.lastRoll = s.lastRoll; updateUI(); }
+
+    // -- AI --
+    function aiTakeTurn(){ if(state.rolling) return; const cur = state.players[state.current]; if(!cur || !cur.isAI) return; // simple policy: keep rolling until round points reach threshold or close to win
+      const difficulty = state.aiDifficulty || 'balanced';
+      const thresholds = {cautious:18, balanced:26, risky:35};
+      const threshold = thresholds[difficulty] || 26;
+      // If AI can win by holding, do it
+      if(cur.score + state.roundPoints >= state.target){ onHold(); return; }
+      // If roundPoints >= threshold -> hold
+      if(state.roundPoints >= threshold) { onHold(); return; }
+      // If close to target be cautious
+      if(state.target - (cur.score + state.roundPoints) <= 12 && difficulty === 'cautious'){ onHold(); return; }
+      // else roll
+      onRoll();
+    }
+
+    // -- Highscores --
+    function saveHighscore(winner){ const hs = JSON.parse(localStorage.getItem('pig_highscores')||'[]'); hs.unshift({name:winner.name,score:winner.score,date:new Date().toISOString()}); localStorage.setItem('pig_highscores', JSON.stringify(hs.slice(0,20))); loadHighscores(); }
+    function loadHighscores(){ const hs = JSON.parse(localStorage.getItem('pig_highscores')||'[]'); hsCount.textContent = hs.length + ' saved'; if(hs.length===0){ highscoresEl.textContent='No games yet.'; return; } highscoresEl.innerHTML = hs.slice(0,10).map(h=>`<div style="padding:6px;border-bottom:1px dashed rgba(255,255,255,0.03)"><strong>${escapeHtml(h.name)}</strong> — ${h.score} pts <div class="muted" style="font-size:12px">${new Date(h.date).toLocaleString()}</div></div>`).join(''); }
+
+    // -- persistence for settings --
+    function saveSettings(){ localStorage.setItem('pig_settings', JSON.stringify({target:state.target, aiDifficulty:state.aiDifficulty, sound:state.sound, autoSave:state.autoSave})); }
+
+    // -- helpers --
+    function escapeHtml(s){ return (s+'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]); }
+
+    // initialize dice visuals
+    drawDie(1);
+    init();
+
+    // make some players AI for demo (if single player mode selected later)
+    // Extra: allow creation of AI players via console for quick testing:
+    window.addAIPlayer = (name='AI')=>{ addPlayer(name,true); renderPlayers(); renderScores(); };
+
+  </script>
+</body>
+</html>

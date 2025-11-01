@@ -1,0 +1,40 @@
+# Ignore common OS and editor files
+# Windows
+AppData/
+"3D Objects"/
+Desktop/
+Documents/
+Downloads/
+Favorites/
+OneDrive/
+Pictures/
+Videos/
+"Saved Games"/
+Searches/
+Links/
+
+# VS Code
+.vscode/
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Node
+node_modules/
+
+# Logs
+*.log
+
+# OS generated files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+NTUSER.DAT
+ntuser.ini
+
+# JetBrains
+.idea/
+
+# Personal config
+.gitconfig
